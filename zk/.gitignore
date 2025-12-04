@@ -1,12 +1,6 @@
-# Archivos generados por circom
 *.wtns
 *_0000.zkey
 *_final.zkey
 *_0000.ptau
 *_final.ptau
-
-# Carpeta de JavaScript generada por circom
 commitment_js/node_modules
-
-# Archivos de logs o temporales
-*.log
