@@ -1,7 +1,7 @@
 pragma circom 2.0.0;
 
-include "sha256/sha256.circom";
-include "bitify.circom";
+include "circomlib/circuits/sha256/sha256.circom";
+include "circomlib/circuits/bitify.circom";
 
 template Commitment() {
     signal input name[32];    // 32 bytes
@@ -31,8 +31,8 @@ template Commitment() {
         hash.in[i] <== bits[i];
     }
 
-    signal output out[32];    // hash de 32 bytes
-    for (var i = 0; i < 32; i++) {
+    signal output out[256];    // hash de 256 bytes
+    for (var i = 0; i < 256; i++) {
         out[i] <== hash.out[i];
     }
 }
