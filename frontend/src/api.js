@@ -2,12 +2,12 @@ import axios from "axios";
 
 const API = "http://localhost:3001";
 
-export const registerPlayer = (name) =>
-  axios.post(`${API}/register`, { name });
+export const registerPlayer = (commitment) =>
+  axios.post(`${API}/register`, { commitment });
 
 export const drawPlayers = () =>
   axios.post(`${API}/draw`);
 
-export const getReceiver = (name) =>
-  axios.post(`${API}/getReceiver`, { name });
+export const getReceiver = (commitment, proof, publicSignals) =>
+  axios.post(`${API}/getReceiver`, { commitment, proof, publicSignals });
 
