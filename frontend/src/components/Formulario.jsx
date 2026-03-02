@@ -46,7 +46,7 @@ export default function Formulario() {
       setCommitment(publicSignals);
       setSecret(secretBytes);
 
-      await registerPlayer(publicSignals.join(","));
+      await registerPlayer(publicSignals.join(","), proof, publicSignals);
       setStatus("Registrado correctamente con prueba ZK");
     } catch (e) {
       console.error(e);
