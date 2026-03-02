@@ -1,6 +1,6 @@
-zk/*_0000.ptau
-zk/*_final.ptau
-zk/*.wtns
-zk/*_0000.zkey
-zk/*_final.zkey
-zk/commitment_js/node_modules
+node_modules/
+*.ptau
+*.zkey
+*.wtns
+*.r1cs
+*.sym
