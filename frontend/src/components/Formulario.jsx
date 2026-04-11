@@ -4,9 +4,10 @@ import { registerPlayer, drawPlayers, getReceiver } from "../api.js";
 
 export default function Formulario() {
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [status, setStatus] = useState("");
-  const [statusType, setStatusType] = useState("idle"); // idle | loading | success | error
-  const [receiver, setReceiver] = useState("");
+  const [statusType, setStatusType] = useState("idle");
+  const [receiverName, setReceiverName] = useState("");
   const [loading, setLoading] = useState(false);
   const [commitment, setCommitment] = useState(null);
   const [secret, setSecret] = useState(null);
@@ -38,6 +39,7 @@ export default function Formulario() {
 
   const handleRegister = async () => {
     if (!name) return setStatus("Escribe tu nombre primero");
+    if (!email) return setStatus("Escribe tu email primero");
     setLoading(true);
     setStatusType("loading");
     setStatus("Generando prueba ZK... (esto puede tardar 1-2 minutos)");
@@ -66,7 +68,7 @@ export default function Formulario() {
       setSecret(secretBytes);
       setDebugInfo({ proof, publicSignals, nameBytes, secretBytes });
 
-      await registerPlayer(publicSignals.join(","), proof, publicSignals);
+      await registerPlayer(publicSignals.join(","), proof, publicSignals, name, email);
       addLog("✓ Servidor verificó la prueba y registró al jugador", "success");
       addLog("El servidor NUNCA recibió tu nombre en texto plano", "success");
 
@@ -122,8 +124,11 @@ export default function Formulario() {
       const res = await getReceiver(commitment.join(","), proof, publicSignals);
       addLog("✓ Servidor verificó la prueba", "success");
       addLog("Tu amigo invisible ha sido revelado", "success");
+      if (res.data.receiverName) {
+        addLog("Email enviado a " + email, "success");
+      }
 
-      setReceiver(res.data.receiverCommitment);
+      setReceiverName(res.data.receiverName || "");
       setStatusType("success");
       setStatus("¡Tu amigo invisible ha sido revelado!");
     } catch (e) {
@@ -163,7 +168,7 @@ export default function Formulario() {
       <div className="w-full max-w-md bg-gray-900 rounded-2xl shadow-2xl p-6 border border-gray-800">
 
         {/* Input nombre */}
-        <div className="mb-5">
+        <div className="mb-4">
           <label className="block text-sm font-medium text-gray-400 mb-1">Tu nombre</label>
           <input
             type="text"
@@ -175,7 +180,20 @@ export default function Formulario() {
           />
         </div>
 
-        {/* Botones de acción */}
+        {/* Input email */}
+        <div className="mb-5">
+          <label className="block text-sm font-medium text-gray-400 mb-1">Tu email</label>
+          <input
+            type="email"
+            placeholder="Ej: gorka@gmail.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={loading || registered}
+            className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50"
+          />
+        </div>
+
+        {/* Botones */}
         <div className="flex flex-col gap-3">
           <button
             onClick={handleRegister}
@@ -219,20 +237,19 @@ export default function Formulario() {
           </div>
         )}
 
-        {/* Resultado del sorteo */}
-        {receiver && (
-          <div className="mt-5 bg-gray-800 border border-green-700 rounded-xl p-4">
-            <p className="text-green-400 font-semibold mb-2">🎉 Tu amigo invisible</p>
-            <p className="text-xs text-gray-400 mb-1">Commitment (identidad ZK):</p>
-            <p className="text-xs text-gray-300 break-all font-mono">0x{bitsToHex(receiver.split(","))}</p>
-            <p className="text-xs text-gray-500 mt-2">
-              El servidor solo conoce este hash, nunca el nombre real.
+        {/* Resultado */}
+        {receiverName && (
+          <div className="mt-5 bg-gray-800 border border-green-700 rounded-xl p-5 text-center">
+            <p className="text-green-400 font-semibold mb-3">🎉 Tu amigo invisible es...</p>
+            <p className="text-4xl font-bold text-white mb-3">{receiverName}</p>
+            <p className="text-xs text-gray-500">
+              Se ha enviado un email de confirmación a <span className="text-gray-400">{email}</span>
             </p>
           </div>
         )}
       </div>
 
-      {/* Panel de logs */}
+      {/* Logs */}
       {logs.length > 0 && (
         <div className="w-full max-w-md mt-5 bg-gray-900 rounded-2xl border border-gray-800 p-4">
           <div className="flex justify-between items-center mb-3">
@@ -249,7 +266,7 @@ export default function Formulario() {
         </div>
       )}
 
-      {/* Panel debug ZK */}
+      {/* Debug ZK */}
       {debugInfo && (
         <div className="w-full max-w-md mt-5 bg-gray-900 rounded-2xl border border-gray-800 p-4">
           <button
@@ -276,7 +293,6 @@ export default function Formulario() {
               <div>
                 <p className="text-xs text-gray-500 mt-2">
                   ℹ️ El servidor verificó esta prueba matemáticamente sin ver tu nombre.
-                  Los bytes del nombre nunca salieron del navegador.
                 </p>
               </div>
             </div>
@@ -284,7 +300,6 @@ export default function Formulario() {
         </div>
       )}
 
-      {/* Footer */}
       <p className="mt-8 text-xs text-gray-600 text-center">
         TFG · Zero-Knowledge Proofs · Universidad · 2026
       </p>
