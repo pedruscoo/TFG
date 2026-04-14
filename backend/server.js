@@ -5,6 +5,9 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import * as snarkjs from "snarkjs";
 import nodemailer from "nodemailer";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -15,17 +18,52 @@ const verificationKey = JSON.parse(
   readFileSync(join(__dirname, "verification_key.json"), "utf8")
 );
 
-// Configura aquí tu cuenta de Gmail
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: "enriqueandoni954@gmail.com",
-    pass: "ykmzfqsvaraoutlg",
-  },
-});
 
 let players = []; // { commitment, name, email }
 let pairs = [];
+
+const transporter1 = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: process.env.EMAIL_USER_1,
+    pass: process.env.EMAIL_PASS_1,
+  },
+});
+
+const transporter2 = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: process.env.EMAIL_USER_2,
+    pass: process.env.EMAIL_PASS_2,
+  },
+});
+
+//  Función envío con fallback
+async function sendEmail(to, subject, text) {
+  try {
+    console.log("Intentando enviar con cuenta 1...");
+    await transporter1.sendMail({
+      from: process.env.EMAIL_USER_1,
+      to,
+      subject,
+      text,
+    });
+    console.log("Email enviado con cuenta 1");
+  } catch (err) {
+    console.log("Fallo cuenta 1, usando cuenta 2...");
+    try {
+      await transporter2.sendMail({
+        from: process.env.EMAIL_USER_2,
+        to,
+        subject,
+        text,
+      });
+      console.log("Email enviado con cuenta 2");
+    } catch (err2) {
+      console.error("Error en ambas cuentas:", err2);
+    }
+  }
+}
 
 app.post("/register", async (req, res) => {
   try {
@@ -35,37 +73,55 @@ app.post("/register", async (req, res) => {
       return res.status(400).json({ error: "Faltan datos" });
     }
 
-    const valid = await snarkjs.groth16.verify(verificationKey, publicSignals, proof);
+    const valid = await snarkjs.groth16.verify(
+      verificationKey,
+      publicSignals,
+      proof
+    );
+
     if (!valid) {
-      console.log("Prueba ZK inválida - registro rechazado");
       return res.status(400).json({ error: "Prueba ZK inválida" });
     }
 
     players.push({ commitment, name, email });
-    console.log(`Jugador registrado: ${name} (${email}) con prueba ZK válida.`);
+
+    console.log("Jugador registrado:", name);
     res.json({ status: "ok" });
+
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: e.message });
   }
 });
 
-app.post("/draw", (req, res) => {
-  if (players.length < 2) return res.status(400).json({ error: "Faltan jugadores" });
+// SORTEO
+app.post("/draw", async (req, res) => {
+  if (players.length < 2) {
+    return res.status(400).json({ error: "Faltan jugadores" });
+  }
 
   const shuffled = [...players].sort(() => Math.random() - 0.5);
+
   pairs = shuffled.map((p, i) => ({
-    giver: p.commitment,
-    giverName: p.name,
-    giverEmail: p.email,
-    receiver: shuffled[(i + 1) % shuffled.length].commitment,
-    receiverName: shuffled[(i + 1) % shuffled.length].name,
+    giver: p,
+    receiver: shuffled[(i + 1) % shuffled.length],
   }));
 
-  console.log("Sorteo realizado:", pairs.map(p => `${p.giverName} → ${p.receiverName}`));
+  console.log("Sorteo realizado");
+
+  //  Enviar emails
+  for (const pair of pairs) {
+    await sendEmail(
+      pair.giver.email,
+      "🎁 Tu amigo invisible",
+      `Hola ${pair.giver.name}, te ha tocado regalar a: ${pair.receiver.name}`
+    );
+  }
+
   res.json({ status: "draw_done" });
 });
 
+//  CONSULTAR RESULTADO (ZK)
 app.post("/getReceiver", async (req, res) => {
   try {
     const { commitment, proof, publicSignals } = req.body;
@@ -74,44 +130,27 @@ app.post("/getReceiver", async (req, res) => {
       return res.status(400).json({ error: "Faltan datos" });
     }
 
-    const valid = await snarkjs.groth16.verify(verificationKey, publicSignals, proof);
+    const valid = await snarkjs.groth16.verify(
+      verificationKey,
+      publicSignals,
+      proof
+    );
+
     if (!valid) {
-      console.log("Prueba ZK inválida - consulta rechazada");
       return res.status(400).json({ error: "Prueba ZK inválida" });
     }
 
-    const pair = pairs.find(p => p.giver === commitment);
-    if (!pair) return res.status(404).json({ error: "No encontrado o sorteo no hecho" });
+    const pair = pairs.find(p => p.giver.commitment === commitment);
 
-    // Enviar email
-    try {
-      await transporter.sendMail({
-        from: '"Amigo Invisible ZK" <enriqueandoni954@gmail.com>',
-        to: pair.giverEmail,
-        subject: "🎁 ¡Tu amigo invisible ha sido asignado!",
-        html: `
-          <div style="font-family: sans-serif; max-width: 500px; margin: 0 auto; padding: 2rem; background: #1a1a2e; color: white; border-radius: 12px;">
-            <h1 style="color: #a855f7;">🎁 Amigo Invisible</h1>
-            <p>Hola <strong>${pair.giverName}</strong>,</p>
-            <p>El sorteo ha sido realizado. Tu amigo invisible es:</p>
-            <div style="background: #2d2d44; padding: 1rem; border-radius: 8px; margin: 1rem 0; text-align: center;">
-              <h2 style="color: #4ade80; font-size: 2rem; margin: 0;">${pair.receiverName}</h2>
-            </div>
-            <p style="color: #888; font-size: 0.8rem;">
-              Este resultado fue verificado con Zero-Knowledge Proofs.<br>
-              El servidor confirmó tu identidad sin conocer tu nombre.
-            </p>
-          </div>
-        `,
-      });
-      console.log(`Email enviado a ${pair.giverEmail}`);
-    } catch (emailError) {
-      console.error("Error enviando email:", emailError.message);
-      // No bloqueamos la respuesta si el email falla
+    if (!pair) {
+      return res.status(404).json({ error: "No encontrado" });
     }
 
-    console.log(`Receiver revelado: ${pair.giverName} → ${pair.receiverName}`);
-    res.json({ receiverCommitment: pair.receiver, receiverName: pair.receiverName });
+    res.json({
+      receiverName: pair.receiver.name,
+      receiverEmail: pair.receiver.email,
+    });
+
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: e.message });
