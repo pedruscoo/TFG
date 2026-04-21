@@ -6,20 +6,23 @@ import { fileURLToPath } from "url";
 import * as snarkjs from "snarkjs";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
+import { createRequire } from "module";
 
 dotenv.config();
+
+const require = createRequire(import.meta.url);
+const forge = require("node-forge");
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
 
 const verificationKey = JSON.parse(
   readFileSync(join(__dirname, "verification_key.json"), "utf8")
 );
 
-
-let players = []; // { commitment, name, email }
+let players = [];
 let pairs = [];
 
 const transporter1 = nodemailer.createTransport({
@@ -38,70 +41,48 @@ const transporter2 = nodemailer.createTransport({
   },
 });
 
-//  Función envío con fallback
-async function sendEmail(to, subject, text) {
+async function sendEmail(to, subject, html) {
   try {
-    console.log("Intentando enviar con cuenta 1...");
-    await transporter1.sendMail({
-      from: process.env.EMAIL_USER_1,
-      to,
-      subject,
-      text,
-    });
-    console.log("Email enviado con cuenta 1");
+    await transporter1.sendMail({ from: process.env.EMAIL_USER_1, to, subject, html });
+    console.log("Email enviado con cuenta 1 a:", to);
   } catch (err) {
-    console.log("Fallo cuenta 1, usando cuenta 2...");
     try {
-      await transporter2.sendMail({
-        from: process.env.EMAIL_USER_2,
-        to,
-        subject,
-        text,
-      });
-      console.log("Email enviado con cuenta 2");
+      await transporter2.sendMail({ from: process.env.EMAIL_USER_2, to, subject, html });
+      console.log("Email enviado con cuenta 2 a:", to);
     } catch (err2) {
-      console.error("Error en ambas cuentas:", err2);
+      console.error("Error en ambas cuentas:", err2.message);
     }
   }
 }
 
 app.post("/register", async (req, res) => {
   try {
-    const { commitment, proof, publicSignals, name, email } = req.body;
+    const { commitment, proof, publicSignals, name, email, publicKeyPem } = req.body;
 
-    if (!commitment || !proof || !publicSignals || !name || !email) {
+    if (!commitment || !proof || !publicSignals || !name || !email || !publicKeyPem) {
       return res.status(400).json({ error: "Faltan datos" });
     }
 
-    const valid = await snarkjs.groth16.verify(
-      verificationKey,
-      publicSignals,
-      proof
-    );
-
+    const valid = await snarkjs.groth16.verify(verificationKey, publicSignals, proof);
     if (!valid) {
       return res.status(400).json({ error: "Prueba ZK inválida" });
     }
 
-    players.push({ commitment, name, email });
-
+    players.push({ commitment, name, email, publicKeyPem });
     console.log("Jugador registrado:", name);
     res.json({ status: "ok" });
-
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: e.message });
   }
 });
 
-// SORTEO
 app.post("/draw", async (req, res) => {
   if (players.length < 2) {
     return res.status(400).json({ error: "Faltan jugadores" });
   }
 
   const shuffled = [...players].sort(() => Math.random() - 0.5);
-
   pairs = shuffled.map((p, i) => ({
     giver: p,
     receiver: shuffled[(i + 1) % shuffled.length],
@@ -109,19 +90,38 @@ app.post("/draw", async (req, res) => {
 
   console.log("Sorteo realizado");
 
-  //  Enviar emails
+  // Enviar email con nombre cifrado
   for (const pair of pairs) {
-    await sendEmail(
-      pair.giver.email,
-      "🎁 Tu amigo invisible",
-      `Hola ${pair.giver.name}, te ha tocado regalar a: ${pair.receiver.name}`
-    );
+    try {
+      const publicKey = forge.pki.publicKeyFromPem(pair.giver.publicKeyPem);
+      const encryptedBytes = publicKey.encrypt(pair.receiver.name, "RSA-OAEP");
+      const encryptedB64 = forge.util.encode64(encryptedBytes);
+
+      await sendEmail(
+        pair.giver.email,
+        "🎁 Tu amigo invisible",
+        `
+        <div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:2rem;background:#1a1a2e;color:white;border-radius:12px;">
+          <h1 style="color:#a855f7;">🎁 Amigo Invisible</h1>
+          <p>Hola <strong>${pair.giver.name}</strong>,</p>
+          <p>El sorteo ha sido realizado. Tu amigo invisible está cifrado en este mensaje.</p>
+          <p style="color:#888;font-size:0.8rem;">
+            Este nombre ha sido cifrado con tu clave pública RSA.<br>
+            Solo tu navegador puede descifrarlo con tu clave privada.<br>
+            Nombre cifrado (Base64): <code style="font-size:0.7rem;word-break:break-all;">${encryptedB64.slice(0, 60)}...</code>
+          </p>
+          <p style="color:#4ade80;">Abre la app para ver tu amigo invisible descifrado.</p>
+        </div>
+        `
+      );
+    } catch (e) {
+      console.error("Error cifrando para", pair.giver.name, e.message);
+    }
   }
 
   res.json({ status: "draw_done" });
 });
 
-//  CONSULTAR RESULTADO (ZK)
 app.post("/getReceiver", async (req, res) => {
   try {
     const { commitment, proof, publicSignals } = req.body;
@@ -130,27 +130,23 @@ app.post("/getReceiver", async (req, res) => {
       return res.status(400).json({ error: "Faltan datos" });
     }
 
-    const valid = await snarkjs.groth16.verify(
-      verificationKey,
-      publicSignals,
-      proof
-    );
-
+    const valid = await snarkjs.groth16.verify(verificationKey, publicSignals, proof);
     if (!valid) {
       return res.status(400).json({ error: "Prueba ZK inválida" });
     }
 
     const pair = pairs.find(p => p.giver.commitment === commitment);
-
     if (!pair) {
       return res.status(404).json({ error: "No encontrado" });
     }
 
-    res.json({
-      receiverName: pair.receiver.name,
-      receiverEmail: pair.receiver.email,
-    });
+    // Cifrar el nombre del receptor con la clave pública del emisor
+    const publicKey = forge.pki.publicKeyFromPem(pair.giver.publicKeyPem);
+    const encryptedBytes = publicKey.encrypt(pair.receiver.name, "RSA-OAEP");
+    const encryptedB64 = forge.util.encode64(encryptedBytes);
 
+    console.log("Receiver revelado cifrado para:", pair.giver.name);
+    res.json({ encryptedReceiverName: encryptedB64 });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: e.message });
