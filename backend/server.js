@@ -43,14 +43,18 @@ const transporter2 = nodemailer.createTransport({
 
 async function sendEmail(to, subject, html) {
   try {
-    await transporter1.sendMail({ from: process.env.EMAIL_USER_1, to, subject, html });
-    console.log("Email enviado con cuenta 1 a:", to);
+    await transporter1.sendMail({
+      from: process.env.EMAIL_USER_1, to, subject, html
+    });
+    console.log("Emaila bidalita (1. kontua):", to);
   } catch (err) {
     try {
-      await transporter2.sendMail({ from: process.env.EMAIL_USER_2, to, subject, html });
-      console.log("Email enviado con cuenta 2 a:", to);
+      await transporter2.sendMail({
+        from: process.env.EMAIL_USER_2, to, subject, html
+      });
+      console.log("Emaila bidalita (2. kontua):", to);
     } catch (err2) {
-      console.error("Error en ambas cuentas:", err2.message);
+      console.error("Errorea bi kontuetan:", err2.message);
     }
   }
 }
@@ -60,16 +64,16 @@ app.post("/register", async (req, res) => {
     const { commitment, proof, publicSignals, name, email, publicKeyPem } = req.body;
 
     if (!commitment || !proof || !publicSignals || !name || !email || !publicKeyPem) {
-      return res.status(400).json({ error: "Faltan datos" });
+      return res.status(400).json({ error: "Datu batzuk falta dira" });
     }
 
     const valid = await snarkjs.groth16.verify(verificationKey, publicSignals, proof);
     if (!valid) {
-      return res.status(400).json({ error: "Prueba ZK inválida" });
+      return res.status(400).json({ error: "ZK froga baliogabea" });
     }
 
     players.push({ commitment, name, email, publicKeyPem });
-    console.log("Jugador registrado:", name);
+    console.log("Jokalaria erregistratuta:", name);
     res.json({ status: "ok" });
   } catch (e) {
     console.error(e);
@@ -79,7 +83,7 @@ app.post("/register", async (req, res) => {
 
 app.post("/draw", async (req, res) => {
   if (players.length < 2) {
-    return res.status(400).json({ error: "Faltan jugadores" });
+    return res.status(400).json({ error: "Ez dago jokalari nahikorik" });
   }
 
   const shuffled = [...players].sort(() => Math.random() - 0.5);
@@ -88,9 +92,8 @@ app.post("/draw", async (req, res) => {
     receiver: shuffled[(i + 1) % shuffled.length],
   }));
 
-  console.log("Sorteo realizado");
+  console.log("Zozketa eginda");
 
-  // Enviar email con nombre cifrado
   for (const pair of pairs) {
     try {
       const publicKey = forge.pki.publicKeyFromPem(pair.giver.publicKeyPem);
@@ -99,23 +102,32 @@ app.post("/draw", async (req, res) => {
 
       await sendEmail(
         pair.giver.email,
-        "🎁 Tu amigo invisible",
+        "🎁 Zure lagun ezkutua",
         `
         <div style="font-family:sans-serif;max-width:500px;margin:0 auto;padding:2rem;background:#1a1a2e;color:white;border-radius:12px;">
-          <h1 style="color:#a855f7;">🎁 Amigo Invisible</h1>
-          <p>Hola <strong>${pair.giver.name}</strong>,</p>
-          <p>El sorteo ha sido realizado. Tu amigo invisible está cifrado en este mensaje.</p>
+          <h1 style="color:#a855f7;">🎁 Lagun Ezkutua</h1>
+          <p>Kaixo <strong>${pair.giver.name}</strong>,</p>
+          <p>Zozketa egin da. Zure lagun ezkutuaren izena mezu honetan zifraturik dago.</p>
           <p style="color:#888;font-size:0.8rem;">
-            Este nombre ha sido cifrado con tu clave pública RSA.<br>
-            Solo tu navegador puede descifrarlo con tu clave privada.<br>
-            Nombre cifrado (Base64): <code style="font-size:0.7rem;word-break:break-all;">${encryptedB64.slice(0, 60)}...</code>
+            Izen hau zure RSA gako publikoarekin zifratu da.<br>
+            Zure nabigatzaileak bakarrik deszifratu dezake zure gako pribatuarekin.<br>
+            Izen zifratura (Base64):
+            <code style="font-size:0.7rem;word-break:break-all;">
+              ${encryptedB64.slice(0, 60)}...
+            </code>
           </p>
-          <p style="color:#4ade80;">Abre la app para ver tu amigo invisible descifrado.</p>
+          <p style="color:#4ade80;">
+            Ireki aplikazioa zure lagun ezkutua ikusteko.
+          </p>
+          <hr style="border-color:#333;margin:1.5rem 0;">
+          <p style="color:#555;font-size:0.75rem;text-align:center;">
+            GrAL · Zero-Knowledge Proofs + RSA · UPV/EHU · 2026
+          </p>
         </div>
         `
       );
     } catch (e) {
-      console.error("Error cifrando para", pair.giver.name, e.message);
+      console.error("Errorea zifratzean:", pair.giver.name, e.message);
     }
   }
 
@@ -127,25 +139,24 @@ app.post("/getReceiver", async (req, res) => {
     const { commitment, proof, publicSignals } = req.body;
 
     if (!commitment || !proof || !publicSignals) {
-      return res.status(400).json({ error: "Faltan datos" });
+      return res.status(400).json({ error: "Datu batzuk falta dira" });
     }
 
     const valid = await snarkjs.groth16.verify(verificationKey, publicSignals, proof);
     if (!valid) {
-      return res.status(400).json({ error: "Prueba ZK inválida" });
+      return res.status(400).json({ error: "ZK froga baliogabea" });
     }
 
     const pair = pairs.find(p => p.giver.commitment === commitment);
     if (!pair) {
-      return res.status(404).json({ error: "No encontrado" });
+      return res.status(404).json({ error: "Ez da aurkitu" });
     }
 
-    // Cifrar el nombre del receptor con la clave pública del emisor
     const publicKey = forge.pki.publicKeyFromPem(pair.giver.publicKeyPem);
     const encryptedBytes = publicKey.encrypt(pair.receiver.name, "RSA-OAEP");
     const encryptedB64 = forge.util.encode64(encryptedBytes);
 
-    console.log("Receiver revelado cifrado para:", pair.giver.name);
+    console.log("Hartzailea zifraturik agertuta:", pair.giver.name);
     res.json({ encryptedReceiverName: encryptedB64 });
   } catch (e) {
     console.error(e);
@@ -153,4 +164,4 @@ app.post("/getReceiver", async (req, res) => {
   }
 });
 
-app.listen(3001, () => console.log("✅ Backend en http://localhost:3001"));
+app.listen(3001, () => console.log("✅ Backend martxan: http://localhost:3001"));
