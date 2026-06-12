@@ -48,30 +48,29 @@ export default function Formulario() {
   };
 
   const handleRegister = async () => {
-    if (!name) return setStatus("Escribe tu nombre primero");
-    if (!email) return setStatus("Escribe tu email primero");
+    if (!name) return setStatus("Idatzi zure izena lehenik");
+    if (!email) return setStatus("Idatzi zure emaila lehenik");
     setLoading(true);
     setStatusType("loading");
-    setStatus("Generando prueba ZK y claves RSA...");
+    setStatus("ZK froga eta RSA gakoak sortzen...");
     setLogs([]);
-    addLog("Iniciando registro para: " + name);
-    addLog("Generando par de claves RSA-2048...", "warn");
+    addLog("Erregistroa hasten: " + name);
+    addLog("RSA-2048 gako-parea sortzen...", "warn");
 
     try {
-      // Generar par de claves RSA
       const keypair = await generateKeyPair();
       const publicKeyPem = forge.pki.publicKeyToPem(keypair.publicKey);
       const privateKeyObj = keypair.privateKey;
       setPrivateKey(privateKeyObj);
-      addLog("✓ Par de claves RSA generado en el navegador", "success");
-      addLog("Clave privada guardada localmente — nunca saldrá del navegador", "success");
+      addLog("✓ RSA gako-parea nabigatzailean sortuta", "success");
+      addLog("Gako pribatua lokalean gordeta — inoiz ez da nabigatzailetik aterako", "success");
 
-      addLog("Cargando circuito ZK...");
+      addLog("ZK zirkuitua kargatzen...");
       const snarkjs = await import("snarkjs");
       const nameBytes = nameToBytes(name);
       const secretBytes = generateSecret();
-      addLog("Secreto aleatorio generado: [" + secretBytes.slice(0, 4).join(", ") + "...]");
-      addLog("Ejecutando groth16.fullProve() — el navegador está calculando...", "warn");
+      addLog("Ausazko sekretua sortuta: [" + secretBytes.slice(0, 4).join(", ") + "...]");
+      addLog("groth16.fullProve() exekutatzen — nabigatzaileak kalkulatzen ari da...", "warn");
 
       const input = { name: nameBytes, secret: secretBytes };
       const { proof, publicSignals } = await snarkjs.groth16.fullProve(
@@ -80,26 +79,26 @@ export default function Formulario() {
         "/commitment_final.zkey"
       );
 
-      addLog("✓ Prueba ZK generada correctamente", "success");
-      addLog("Enviando al servidor: commitment + prueba + clave pública RSA...");
+      addLog("✓ ZK froga zuzen sortuta", "success");
+      addLog("Zerbitzariari bidaltzen: commitment + froga + RSA gako publikoa...");
 
       setCommitment(publicSignals);
       setSecret(secretBytes);
       setDebugInfo({ proof, publicSignals, nameBytes, secretBytes, publicKeyPem });
 
       await registerPlayer(publicSignals.join(","), proof, publicSignals, name, email, publicKeyPem);
-      addLog("✓ Servidor verificó la prueba y registró al jugador", "success");
-      addLog("✓ Clave pública RSA enviada al servidor", "success");
-      addLog("El nombre del receptor llegará cifrado — solo tú podrás leerlo", "success");
+      addLog("✓ Zerbitzariak froga egiaztatu eta jokalaria erregistratu du", "success");
+      addLog("✓ RSA gako publikoa zerbitzariari bidali zaio", "success");
+      addLog("Hartzailearen izena zifraturik iritsiko da — zuk bakarrik irakurri ahal izango duzu", "success");
 
       setRegistered(true);
       setStatusType("success");
-      setStatus("¡Registrado correctamente con prueba ZK y cifrado RSA!");
+      setStatus("✓ ZK froga eta RSA zifratzea erabiliz erregistratuta!");
     } catch (e) {
       console.error(e);
-      addLog("✗ Error: " + e.message, "error");
+      addLog("✗ Errorea: " + e.message, "error");
       setStatusType("error");
-      setStatus("Error: " + e.message);
+      setStatus("Errorea: " + e.message);
     }
     setLoading(false);
   };
@@ -107,31 +106,31 @@ export default function Formulario() {
   const handleDraw = async () => {
     setLoading(true);
     setStatusType("loading");
-    setStatus("Realizando sorteo...");
-    addLog("Solicitando sorteo al servidor...");
+    setStatus("Zozketa egiten...");
+    addLog("Zerbitzariari zozketa eskatzen...");
     try {
       await drawPlayers();
-      addLog("✓ Sorteo realizado. El servidor asignó commitments aleatoriamente.", "success");
-      addLog("El servidor cifró los nombres con las claves públicas RSA", "success");
+      addLog("✓ Zozketa eginda. Zerbitzariak commitments ausaz esleitu ditu.", "success");
+      addLog("Zerbitzariak izenak RSA gako publikoekin zifratu ditu", "success");
       setDrawn(true);
       setStatusType("success");
-      setStatus("¡Sorteo realizado!");
+      setStatus("✓ Zozketa eginda!");
     } catch (e) {
-      addLog("✗ Error en sorteo: " + e.message, "error");
+      addLog("✗ Errorea zozketan: " + e.message, "error");
       setStatusType("error");
-      setStatus("Error en el sorteo: " + e.message);
+      setStatus("Errorea zozketan: " + e.message);
     }
     setLoading(false);
   };
 
   const handleGetReceiver = async () => {
-    if (!commitment) return setStatus("Primero regístrate");
-    if (!privateKey) return setStatus("No se encontró la clave privada");
+    if (!commitment) return setStatus("Erregistratu lehenik");
+    if (!privateKey) return setStatus("Ez da gako pribaturik aurkitu");
     setLoading(true);
     setStatusType("loading");
-    setStatus("Verificando identidad con prueba ZK...");
-    addLog("Generando prueba de identidad...");
-    addLog("Demostrando que conoces el secreto sin revelarlo", "warn");
+    setStatus("Nortasuna ZK frogarekin egiaztatzen...");
+    addLog("Nortasun-froga sortzen...");
+    addLog("Sekretua ezagutu gabe frogatzen", "warn");
     try {
       const snarkjs = await import("snarkjs");
       const nameBytes = nameToBytes(name);
@@ -140,27 +139,26 @@ export default function Formulario() {
         "/commitment.wasm",
         "/commitment_final.zkey"
       );
-      addLog("✓ Prueba de identidad generada", "success");
-      addLog("Enviando prueba al servidor para verificar...");
+      addLog("✓ Nortasun-froga sortuta", "success");
+      addLog("Froga zerbitzariari bidaltzen egiaztatzeko...");
 
       const res = await getReceiver(commitment.join(","), proof, publicSignals);
-      addLog("✓ Servidor verificó la prueba", "success");
-      addLog("Recibido nombre del receptor cifrado con tu clave pública RSA...");
+      addLog("✓ Zerbitzariak froga egiaztatu du", "success");
+      addLog("Hartzailearen izena zifraturik jasota RSA gako publikoarekin...");
 
-      // Descifrar el nombre con la clave privada local
       const encryptedBytes = forge.util.decode64(res.data.encryptedReceiverName);
       const decryptedName = privateKey.decrypt(encryptedBytes, "RSA-OAEP");
-      addLog("✓ Nombre descifrado con tu clave privada local", "success");
-      addLog("El servidor NUNCA supo el nombre del receptor", "success");
+      addLog("✓ Izena gako pribatu lokalarekin deszifratuta", "success");
+      addLog("Zerbitzariak INOIZ ez du jakin hartzailearen izena", "success");
 
       setReceiverName(decryptedName);
       setStatusType("success");
-      setStatus("¡Tu amigo invisible ha sido revelado!");
+      setStatus("✓ Zure lagun ezkutua agertuta!");
     } catch (e) {
       console.error(e);
-      addLog("✗ Error: " + e.message, "error");
+      addLog("✗ Errorea: " + e.message, "error");
       setStatusType("error");
-      setStatus("Error: " + e.message);
+      setStatus("Errorea: " + e.message);
     }
     setLoading(false);
   };
@@ -183,18 +181,21 @@ export default function Formulario() {
     <div className="min-h-screen bg-gray-950 text-white flex flex-col items-center justify-start py-12 px-4">
 
       <div className="text-center mb-10">
-        <div className="text-6xl mb-3">🎁</div>
-        <h1 className="text-4xl font-bold tracking-tight">Amigo Invisible</h1>
-        <p className="text-gray-400 mt-2 text-sm">Con Zero-Knowledge Proofs + Cifrado RSA · TFG Gorka</p>
+        <h1 className="text-4xl font-bold tracking-tight">Lagun Ezkutua</h1>
+        <p className="text-gray-400 mt-2 text-sm">
+          Zero-Knowledge Proofs + RSA Zifratzea · GrAL Gorka
+        </p>
       </div>
 
       <div className="w-full max-w-md bg-gray-900 rounded-2xl shadow-2xl p-6 border border-gray-800">
 
         <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-400 mb-1">Tu nombre</label>
+          <label className="block text-sm font-medium text-gray-400 mb-1">
+            Zure izena
+          </label>
           <input
             type="text"
-            placeholder="Ej: Gorka"
+            placeholder="Adib: Gorka"
             value={name}
             onChange={(e) => setName(e.target.value)}
             disabled={loading || registered}
@@ -203,10 +204,12 @@ export default function Formulario() {
         </div>
 
         <div className="mb-5">
-          <label className="block text-sm font-medium text-gray-400 mb-1">Tu email</label>
+          <label className="block text-sm font-medium text-gray-400 mb-1">
+            Zure emaila
+          </label>
           <input
             type="email"
-            placeholder="Ej: gorka@gmail.com"
+            placeholder="Adib: gorka@gmail.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={loading || registered}
@@ -221,11 +224,11 @@ export default function Formulario() {
             className="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold py-3 rounded-xl transition-all duration-200 flex items-center justify-center gap-2"
           >
             {loading && statusType === "loading" && !registered ? (
-              <><span className="animate-spin">⏳</span> Generando ZK + RSA...</>
+              <><span className="animate-spin">⏳</span> ZK + RSA sortzen...</>
             ) : registered ? (
-              <><span>✅</span> Registrado</>
+              <><span>✅</span> Erregistratuta</>
             ) : (
-              <><span>🔐</span> Registrarse con ZK + RSA</>
+              <><span></span> Erregistratu ZK + RSA-rekin</>
             )}
           </button>
 
@@ -234,7 +237,11 @@ export default function Formulario() {
             disabled={loading || !registered || drawn}
             className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold py-3 rounded-xl transition-all duration-200 flex items-center justify-center gap-2"
           >
-            {drawn ? <><span>✅</span> Sorteo realizado</> : <><span>🎲</span> Hacer sorteo</>}
+            {drawn ? (
+              <><span>✅</span> Zozketa eginda</>
+            ) : (
+              <><span></span> Zozketa egin</>
+            )}
           </button>
 
           <button
@@ -243,9 +250,9 @@ export default function Formulario() {
             className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold py-3 rounded-xl transition-all duration-200 flex items-center justify-center gap-2"
           >
             {loading && drawn ? (
-              <><span className="animate-spin">⏳</span> Verificando y descifrando...</>
+              <><span className="animate-spin">⏳</span> Egiaztatzen eta deszifratzen...</>
             ) : (
-              <><span>🎁</span> Ver mi amigo invisible</>
+              <><span></span> Nire lagun ezkutua ikusi</>
             )}
           </button>
         </div>
@@ -258,11 +265,13 @@ export default function Formulario() {
 
         {receiverName && (
           <div className="mt-5 bg-gray-800 border border-green-700 rounded-xl p-5 text-center">
-            <p className="text-green-400 font-semibold mb-3">🎉 Tu amigo invisible es...</p>
+            <p className="text-green-400 font-semibold mb-3">
+              🎉 Zure lagun ezkutua hau da...
+            </p>
             <p className="text-4xl font-bold text-white mb-3">{receiverName}</p>
             <p className="text-xs text-gray-500 mt-2">
-              Nombre descifrado localmente con tu clave privada RSA.
-              El servidor nunca supo este nombre.
+              Izena lokalean deszifratuta zure RSA gako pribatuarekin.
+              Zerbitzariak inoiz ez du izen hau ezagutu.
             </p>
           </div>
         )}
@@ -270,7 +279,9 @@ export default function Formulario() {
 
       {logs.length > 0 && (
         <div className="w-full max-w-md mt-5 bg-gray-900 rounded-2xl border border-gray-800 p-4">
-          <span className="text-xs font-semibold text-gray-400 uppercase tracking-widest">📋 Logs del proceso</span>
+          <span className="text-xs font-semibold text-gray-400 uppercase tracking-widest">
+             Prozesuaren logak
+          </span>
           <div className="space-y-1 max-h-48 overflow-y-auto mt-3">
             {logs.map((log, i) => (
               <div key={i} className="flex gap-2 text-xs font-mono">
@@ -288,31 +299,37 @@ export default function Formulario() {
             onClick={() => setShowDebug(!showDebug)}
             className="w-full flex justify-between items-center text-xs font-semibold text-gray-400 uppercase tracking-widest"
           >
-            <span>🔍 Debug ZK + RSA</span>
-            <span>{showDebug ? "▲ ocultar" : "▼ mostrar"}</span>
+            <span> Debug ZK + RSA</span>
+            <span>{showDebug ? "▲ ezkutatu" : "▼ erakutsi"}</span>
           </button>
           {showDebug && (
             <div className="mt-4 space-y-4">
               <div>
-                <p className="text-xs text-purple-400 font-semibold mb-1">Public Signals (commitment)</p>
+                <p className="text-xs text-purple-400 font-semibold mb-1">
+                  Seinale publikoak (commitment)
+                </p>
                 <pre className="text-xs text-gray-300 bg-gray-800 rounded-lg p-3 overflow-x-auto max-h-32">
                   {JSON.stringify(debugInfo.publicSignals, null, 2)}
                 </pre>
               </div>
               <div>
-                <p className="text-xs text-blue-400 font-semibold mb-1">Proof (π_A, π_B, π_C)</p>
+                <p className="text-xs text-blue-400 font-semibold mb-1">
+                  Froga (π_A, π_B, π_C)
+                </p>
                 <pre className="text-xs text-gray-300 bg-gray-800 rounded-lg p-3 overflow-x-auto max-h-40">
                   {JSON.stringify(debugInfo.proof, null, 2)}
                 </pre>
               </div>
               <div>
-                <p className="text-xs text-green-400 font-semibold mb-1">Clave pública RSA (enviada al servidor)</p>
+                <p className="text-xs text-green-400 font-semibold mb-1">
+                  RSA gako publikoa (zerbitzariari bidalita)
+                </p>
                 <pre className="text-xs text-gray-300 bg-gray-800 rounded-lg p-3 overflow-x-auto max-h-32">
                   {debugInfo.publicKeyPem}
                 </pre>
               </div>
               <p className="text-xs text-gray-500">
-                ℹ️ La clave privada RSA nunca sale del navegador.
+                 RSA gako pribatua inoiz ez da nabigatzairetik ateratzen.
               </p>
             </div>
           )}
@@ -320,7 +337,7 @@ export default function Formulario() {
       )}
 
       <p className="mt-8 text-xs text-gray-600 text-center">
-        TFG · Zero-Knowledge Proofs + RSA · Universidad · 2026
+        GrAL · Zero-Knowledge Proofs + RSA · UPV/EHU · 2026
       </p>
     </div>
   );
